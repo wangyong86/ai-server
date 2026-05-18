@@ -41,8 +41,8 @@ Build `AIAssitant`, a private HTTPS web interface that behaves like a lightweigh
 31. Support one child notebook level under a root notebook.
 32. A user-deleted `Default notebook` must not be silently recreated on startup.
 33. Separate long-term content storage from runtime state.
-34. Store long-term content as `repo -> notebook -> child notebook -> session`.
-35. Store each session transcript in one append-friendly `session.md` Markdown file.
+34. Store long-term content as `repo -> notebook -> child notebook`; session transcripts are runtime state.
+35. Store each session transcript in one append-friendly Markdown file named after the session.
 36. Separate source and deployment directories. Future code changes should be made in the source directory and deployed into the running deployment directory.
 37. Manage source code with git when git is available on the host.
 
@@ -78,9 +78,10 @@ Build `AIAssitant`, a private HTTPS web interface that behaves like a lightweigh
 - Default settings must keep agent, model, and mode separate: agent `codex`, model `gpt-5.5`, mode `high`.
 - The detail panel collapse state may be kept client-side.
 - The Codex integration must remain an implementation detail of the built-in `codex` agent plugin. New agent CLIs should be added by creating additional plugins instead of hardcoding new CLI logic into the HTTP/API layer.
-- Deleting one conversation turn from a session should remove the selected user/assistant/error message group from `session.md` so future context is shorter. Run metadata and recorded artifacts may remain under runtime `runs/`.
+- Deleting one conversation turn from a session should remove the selected user/assistant/error message group from the session Markdown file so future context is shorter. Run metadata and recorded artifacts remain under runtime session storage.
 - Child notebooks are limited to one level: root notebook -> child notebook. Deeper nesting is rejected.
-- Session question/answer messages are stored in `session.md` under `/home/wy/ai-server-data/repos/default/notebooks/<notebook>/.../sessions/<session>/session.md`; run metadata is stored separately under `/home/wy/ai-server-runtime/runs/`.
+- The default repo is git-managed user content. Notebook directories are named with their notebook titles, notebook Markdown files are named with their notebook titles, and there is no required `notebooks/` wrapper directory.
+- Session question/answer messages are stored under `/home/wy/ai-server-runtime/sessions/<notebook-id>/[<child-notebook-id>/]<session-id>/<session-title>.md`; session metadata is stored beside it as `session.json`, and run metadata is stored under that session's `runs/` directory.
 - If the trash contains a deleted `Default notebook`, startup should not recreate another Default notebook merely because the root notebook list is empty.
 - Deploy updates must copy source code from `/home/wy/ai-server-src` to `/home/wy/ai-server-deploy` and restart the service from the deploy directory.
 

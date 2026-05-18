@@ -27,18 +27,10 @@ Storage is intentionally file-based and human-readable.
   repos/
     default/
       repo.md
-      notebooks/
-        <notebook-id>__<slug>/
-          notebook.md
-          notebooks/
-            <child-notebook-id>__<slug>/
-              notebook.md
-              sessions/
-                <session-id>__<slug>/
-                  session.md
-          sessions/
-            <session-id>__<slug>/
-              session.md
+      <Notebook title>/
+        <Notebook title>.md
+        <Child notebook title>/
+          <Child notebook title>.md
 
 /home/wy/ai-server-runtime/
   auth.json
@@ -49,8 +41,19 @@ Storage is intentionally file-based and human-readable.
     settings.json
   uploads/
     <timestamp>__<batch-id>/
-  runs/
-    <run-id>.json
+  sessions/
+    <notebook-id>/
+      <session-id>/
+        <session-title>.md
+        session.json
+        runs/
+          <run-id>.json
+      <child-notebook-id>/
+        <session-id>/
+          <session-title>.md
+          session.json
+          runs/
+            <run-id>.json
   run-output/
     <run-id>-last.txt
   corrupt/
@@ -132,7 +135,7 @@ Audit logs intentionally avoid storing passwords and message content.
 Delete actions are soft deletes:
 
 - Deleting a notebook moves the whole notebook directory from the content repo to `/home/wy/ai-server-runtime/trash/notebooks/`.
-- Deleting a session moves only that session directory from its notebook's `sessions/` directory to `/home/wy/ai-server-runtime/trash/sessions/`.
+- Deleting a session moves only that session directory from `/home/wy/ai-server-runtime/sessions/` to `/home/wy/ai-server-runtime/trash/sessions/`.
 - Each trash entry includes `trash.json` with deletion metadata and original path.
 - Permanent delete removes only directories already under `/home/wy/ai-server-runtime/trash/`.
 - There is no restore API yet.
@@ -182,8 +185,8 @@ Notebook:
 - `title`
 - `createdAt`
 - `updatedAt`
-- `notebook.md`
-- sessions directory
+- notes
+- a content Markdown file named after the notebook, such as `Vast/Vast.md`
 
 Session:
 
@@ -192,20 +195,25 @@ Session:
 - `createdAt`
 - `updatedAt`
 - `settings`
-- `session.md`
+- message transcript Markdown file named after the session, such as `ACL.md`
+- `session.json`
+- `runs/`
 
 Question/answer storage:
 
-- The conversation transcript for a session is `session.md`.
-- For a root notebook, the path is `/home/wy/ai-server-data/repos/default/notebooks/<notebook-id>__<slug>/sessions/<session-id>__<slug>/session.md`.
-- For a child notebook, the path is `/home/wy/ai-server-data/repos/default/notebooks/<parent-id>__<slug>/notebooks/<child-id>__<slug>/sessions/<session-id>__<slug>/session.md`.
+- The default repo stores user-visible notebook structure and notebook notes only. It is suitable for git sync.
+- Notebook directories are named after notebooks. A root notebook named `Vast` with a child notebook named `DataEngine` is stored as `/home/wy/ai-server-data/repos/default/Vast/Vast.md` and `/home/wy/ai-server-data/repos/default/Vast/DataEngine/DataEngine.md`.
+- If two sibling notebooks have the same title, the later directory gets a numeric suffix such as `Untitled 2`; front matter still preserves the original title.
+- The conversation transcript for a session is stored under runtime, not in the default repo.
+- For a root notebook session, the path is `/home/wy/ai-server-runtime/sessions/<notebook-id>/<session-id>/<session-title>.md`.
+- For a child notebook session, the path is `/home/wy/ai-server-runtime/sessions/<parent-notebook-id>/<child-notebook-id>/<session-id>/<session-title>.md`.
 - The Markdown file has YAML-style JSON-valued front matter followed by message blocks marked with HTML comments.
-- Run metadata and artifact references are stored separately in `/home/wy/ai-server-runtime/runs/`.
+- Run metadata and artifact references are stored under the same runtime session directory in `runs/<run-id>.json`.
 
 Child notebooks:
 
 - Only one child level is supported.
-- Child notebook directories live under their parent notebook's `notebooks/` directory in the content repo.
+- Child notebook directories live directly under their parent notebook directory in the content repo.
 - The public state returns notebooks as a tree with `children`, `parentId`, and `depth`.
 - A child notebook can have its own sessions, notes, and runs.
 - Deleting a parent notebook moves the parent directory, including child notebooks, to trash.
