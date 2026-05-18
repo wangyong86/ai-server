@@ -899,6 +899,16 @@ async function saveRun(notebook, session, run) {
   await atomicWriteJson(runFile(notebook, session, run.id), run);
 }
 
+async function removeSessionRuntime(session) {
+  await fsp.rm(sessionRuntimeFile(session), { force: true }).catch(() => {});
+}
+
+async function removeNotebookRuntime(notebook) {
+  for (const item of allNotebooks([notebook])) {
+    for (const session of item.sessions || []) await removeSessionRuntime(session);
+  }
+}
+
 async function loadRunById(runId) {
   const direct = await readJsonFile(path.join(RUNS_DIR, `${runId}.json`)).catch(() => null);
   if (direct) return direct;
@@ -1420,6 +1430,7 @@ async function handleApi(req, res) {
     const active = subtree.some((item) => item.sessions.some((session) => activeRunForSession(session.id)));
     if (active) return sendJson(res, 409, { error: "Notebook has a running task." });
     const target = await moveToTrash(notebookDir(notebook), "notebook", notebook);
+    await removeNotebookRuntime(notebook);
     if (notebook.parentId) {
       const parent = findNotebook(notebook.parentId);
       if (parent) parent.children = (parent.children || []).filter((item) => item.id !== notebook.id);
@@ -1530,6 +1541,7 @@ async function handleApi(req, res) {
     if (!found) return sendJson(res, 404, { error: "Session not found" });
     if (activeRunForSession(found.session.id)) return sendJson(res, 409, { error: "Session has a running task." });
     const target = await moveToTrash(sessionDir(found.notebook, found.session), "session", found.session);
+    await removeSessionRuntime(found.session);
     found.notebook.sessions = found.notebook.sessions.filter((item) => item.id !== found.session.id);
     found.notebook.updatedAt = now();
     if (!found.notebook.sessions.length) {
