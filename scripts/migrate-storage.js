@@ -90,8 +90,6 @@ function sessionMarkdown(meta, messages) {
       title: meta.title,
       createdAt: meta.createdAt,
       updatedAt: meta.updatedAt,
-      settings: meta.settings || {},
-      runs: meta.runs || [],
     }),
     "",
     `# ${meta.title}`,
@@ -136,6 +134,13 @@ async function migrateSession(sourceDir, targetRoot) {
   }
   const targetDir = entityDir(targetRoot, meta.id, meta.title || "New chat");
   await writeFile(path.join(targetDir, "session.md"), sessionMarkdown(meta, messages));
+  await writeFile(path.join(runtime, "sessions", `${meta.id}.json`), `${JSON.stringify({
+    id: meta.id,
+    title: meta.title,
+    updatedAt: meta.updatedAt,
+    settings: meta.settings || {},
+    runs: meta.runs || [],
+  }, null, 2)}\n`);
   const runsDir = path.join(sourceDir, "runs");
   const entries = await fsp.readdir(runsDir, { withFileTypes: true }).catch(() => []);
   for (const entry of entries) {

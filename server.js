@@ -25,6 +25,7 @@ const TRASH_SESSIONS_DIR = path.join(TRASH_DIR, "sessions");
 const UPLOADS_DIR = path.join(RUNTIME_DIR, "uploads");
 const RUNS_DIR = path.join(RUNTIME_DIR, "runs");
 const RUN_OUTPUT_DIR = path.join(RUNTIME_DIR, "run-output");
+const RUNTIME_SESSIONS_DIR = path.join(RUNTIME_DIR, "sessions");
 const LEGACY_STORE_FILE = path.join(RUNTIME_DIR, "store.json");
 const SETTINGS_FILE = path.join(CONFIG_DIR, "settings.json");
 const AUTH_FILE = path.join(RUNTIME_DIR, "auth.json");
@@ -180,6 +181,10 @@ function sessionMdFile(notebook, session) {
   return path.join(sessionDir(notebook, session), "session.md");
 }
 
+function sessionRuntimeFile(session) {
+  return path.join(RUNTIME_SESSIONS_DIR, `${session.id}.json`);
+}
+
 function notebookMdFile(notebook) {
   return path.join(notebookDir(notebook), "notebook.md");
 }
@@ -290,8 +295,6 @@ function sessionToMarkdown(session) {
       title: session.title,
       createdAt: session.createdAt,
       updatedAt: session.updatedAt,
-      settings: session.settings || {},
-      runs: session.runs || [],
     }),
     "",
     `# ${session.title}`,
@@ -738,11 +741,16 @@ async function loadSession(notebook, dir) {
     title: meta.title || "Recovered session",
     createdAt: meta.createdAt || now(),
     updatedAt: meta.updatedAt || now(),
-    settings: sanitizeSettings(meta.settings || {}, true),
+    settings: {},
     messages: messagesFromMarkdown(text),
-    runs: Array.isArray(meta.runs) ? meta.runs : [],
+    runs: [],
     dir,
   };
+  const runtime = await readJsonFile(sessionRuntimeFile(session)).catch(() => null);
+  if (runtime) {
+    session.settings = sanitizeSettings(runtime.settings || {}, true);
+    session.runs = Array.isArray(runtime.runs) ? runtime.runs : [];
+  }
   session.messages = session.messages.filter((message) => message && typeof message === "object");
   return session;
 }
@@ -805,6 +813,7 @@ async function ensureStore() {
   await fsp.mkdir(UPLOADS_DIR, { recursive: true });
   await fsp.mkdir(RUNS_DIR, { recursive: true });
   await fsp.mkdir(RUN_OUTPUT_DIR, { recursive: true });
+  await fsp.mkdir(RUNTIME_SESSIONS_DIR, { recursive: true });
   await fsp.mkdir(REPO_DIR, { recursive: true });
 
   const settings = await readJsonRecoverable(SETTINGS_FILE, defaultSettings, "global settings");
@@ -844,6 +853,14 @@ async function writeSessionDeep(notebook, session) {
   session.dir = dir;
   await fsp.mkdir(dir, { recursive: true });
   await atomicWriteFile(sessionMdFile(notebook, session), sessionToMarkdown(session));
+  await atomicWriteJson(sessionRuntimeFile(session), {
+    id: session.id,
+    notebookId: notebook.id,
+    title: session.title,
+    updatedAt: session.updatedAt,
+    settings: sanitizeSettings(session.settings || {}, true),
+    runs: session.runs || [],
+  });
 }
 
 async function writeNotebookDeep(notebook) {

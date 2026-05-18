@@ -24,12 +24,13 @@ if [[ -n "${PID:-}" ]]; then
 fi
 
 cd "$DEPLOY_DIR"
-AIASSITANT_DATA_DIR="$DATA_DIR" \
-AIASSITANT_RUNTIME_DIR="$RUNTIME_DIR" \
-WEB_CERT="${WEB_CERT:-$RUNTIME_DIR/certs/localhost.pem}" \
-WEB_KEY="${WEB_KEY:-$RUNTIME_DIR/certs/localhost-key.pem}" \
-nohup node server.js > "$RUNTIME_DIR/server.log" 2>&1 &
+setsid env \
+  AIASSITANT_DATA_DIR="$DATA_DIR" \
+  AIASSITANT_RUNTIME_DIR="$RUNTIME_DIR" \
+  WEB_CERT="${WEB_CERT:-$RUNTIME_DIR/certs/localhost.pem}" \
+  WEB_KEY="${WEB_KEY:-$RUNTIME_DIR/certs/localhost-key.pem}" \
+  node server.js > "$RUNTIME_DIR/server.log" 2>&1 < /dev/null &
 
-echo $! > "$RUNTIME_DIR/server.pid"
+echo "$!" > "$RUNTIME_DIR/server.pid"
 sleep 1
 ss -ltnp | grep ":$PORT"
