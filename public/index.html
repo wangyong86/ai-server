@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>AIAssitant</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="brand">
+          <img class="brand-logo" src="/favicon.svg" alt="" aria-hidden="true">
+          <div>
+            <strong>AIAssitant</strong>
+            <span>AI notebook workspace</span>
+          </div>
+          <button id="newNotebookBtn" class="icon-button" title="新建笔记本">+</button>
+        </div>
+        <div id="notebookList" class="notebook-list"></div>
+      </aside>
+
+      <main class="workspace">
+        <header class="topbar">
+          <div>
+            <input id="notebookTitle" class="title-input" placeholder="Notebook title">
+            <div class="meta-line">
+              <span id="connectionState">Loading</span>
+              <span id="activeSessionMeta"></span>
+            </div>
+          </div>
+          <div class="top-actions">
+            <button id="toggleDetailsBtn" class="secondary-button">隐藏信息</button>
+            <button id="logoutBtn" class="secondary-button">退出</button>
+            <button id="newChildNotebookBtn" class="secondary-button">新子笔记本</button>
+            <button id="newSessionBtn" class="secondary-button">新会话</button>
+            <button id="deleteNotebookBtn" class="secondary-button">删除笔记本</button>
+            <button id="saveNotebookBtn" class="primary-button">保存笔记</button>
+          </div>
+        </header>
+
+        <section class="content">
+          <section class="chat-pane">
+            <div id="messageList" class="messages"></div>
+            <form id="composer" class="composer">
+              <textarea id="promptInput" placeholder="向当前 Agent 发送请求..." rows="4"></textarea>
+              <div class="composer-footer">
+                <span id="runState"></span>
+                <button id="cancelRunBtn" class="secondary-button" type="button">停止</button>
+                <button id="sendBtn" class="primary-button" type="submit">发送</button>
+              </div>
+            </form>
+          </section>
+
+          <aside class="detail-pane">
+            <section class="panel">
+              <div class="panel-header">
+                <h2>笔记本</h2>
+              </div>
+              <textarea id="notebookNotes" class="notes" placeholder="这里的笔记会随会话上下文一起发送给当前 Agent"></textarea>
+            </section>
+
+            <section class="panel">
+              <div class="panel-header">
+                <h2>会话</h2>
+                <div class="panel-actions">
+                  <button id="saveSessionSettingsBtn" class="text-button">保存设置到会话</button>
+                  <button id="renameSessionBtn" class="text-button">重命名</button>
+                  <button id="deleteSessionBtn" class="text-button danger-text">删除</button>
+                </div>
+              </div>
+              <div id="sessionList" class="session-list"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-header">
+                <h2>回收站</h2>
+                <button id="refreshTrashBtn" class="text-button">刷新</button>
+              </div>
+              <div id="trashList" class="trash-list"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-header">
+                <h2>上传</h2>
+                <button id="refreshUploadsBtn" class="text-button">刷新</button>
+              </div>
+              <form id="uploadForm" class="upload-form">
+                <label>
+                  <span>文件</span>
+                  <input id="fileUploadInput" type="file" multiple>
+                </label>
+                <label>
+                  <span>目录</span>
+                  <input id="dirUploadInput" type="file" webkitdirectory directory multiple>
+                </label>
+                <button class="secondary-button" type="submit">上传</button>
+              </form>
+              <div id="uploadList" class="upload-list"></div>
+            </section>
+
+            <section class="panel">
+              <div class="panel-header">
+                <h2>上下文</h2>
+              </div>
+              <div id="contextPreview" class="context-preview"></div>
+            </section>
+
+            <section class="panel settings-panel">
+              <div class="panel-header">
+                <h2>Agent 设置</h2>
+                <button id="saveSettingsBtn" class="text-button">保存默认</button>
+              </div>
+              <label>
+                <span>Agent CLI</span>
+                <select id="agentInput"></select>
+              </label>
+              <label>
+                <span>模型</span>
+                <input id="modelInput" list="modelOptions">
+              </label>
+              <datalist id="modelOptions">
+                <option value="gpt-5.5"></option>
+                <option value="gpt-5.5-codex"></option>
+                <option value="gpt-5.4"></option>
+                <option value="gpt-5.4-mini"></option>
+                <option value="gpt-5.3-codex"></option>
+                <option value="gpt-5.2"></option>
+              </datalist>
+              <label>
+                <span>Mode（推理模式）</span>
+                <select id="reasoningInput">
+                  <option value="low">low</option>
+                  <option value="medium">medium</option>
+                  <option value="high">high</option>
+                  <option value="xhigh">xhigh</option>
+                </select>
+              </label>
+              <label>
+                <span>Sandbox</span>
+                <select id="sandboxInput">
+                  <option value="read-only">read-only</option>
+                  <option value="workspace-write">workspace-write</option>
+                </select>
+              </label>
+              <label>
+                <span>工作目录</span>
+                <input id="workdirInput">
+              </label>
+              <label>
+                <span>Profile</span>
+                <input id="profileInput" placeholder="可选">
+              </label>
+              <label>
+                <span>超时 ms</span>
+                <input id="timeoutInput" type="number" min="10000" step="10000">
+              </label>
+              <label class="checkbox-row">
+                <input id="searchInput" type="checkbox">
+                <span>启用 web search</span>
+              </label>
+              <label>
+                <span>额外 -c 配置，每行一个 key=value</span>
+                <textarea id="overridesInput" rows="4" placeholder='例如：model_reasoning_summary="auto"'></textarea>
+              </label>
+            </section>
+          </aside>
+        </section>
+      </main>
+    </div>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

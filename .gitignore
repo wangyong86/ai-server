@@ -1,0 +1,6 @@
+data/
+certs/
+*.log
+*.pid
+node_modules/
+.DS_Store
