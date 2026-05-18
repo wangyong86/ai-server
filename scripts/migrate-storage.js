@@ -3,9 +3,9 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 
-const sourceData = path.resolve(process.argv[2] || "/home/ec2-user/ai-server/data");
-const targetData = path.resolve(process.argv[3] || "/home/ec2-user/ai-server-data");
-const runtime = path.resolve(process.argv[4] || "/home/ec2-user/ai-server-runtime");
+const sourceData = path.resolve(process.argv[2] || "/home/wy/ai-server/data");
+const targetData = path.resolve(process.argv[3] || "/home/wy/ai-server-data");
+const runtime = path.resolve(process.argv[4] || "/home/wy/ai-server-runtime");
 const repo = process.argv[5] || "default";
 
 const repoDir = path.join(targetData, "repos", repo);

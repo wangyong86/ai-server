@@ -659,6 +659,7 @@ function projectHistoryText() {
     "- 产品名改为 AIAssitant，并将 Codex CLI 访问抽象为内置 agent 插件，便于未来支持其它 agent CLI。",
     "- 增加删除 session 中某一轮对话的能力，用于精简上下文记录。",
     "- 支持二级子笔记本，明确问答存储在 session 的 session.md，并避免用户删除过的 Default notebook 被静默补回。",
+    "- 将开发、部署、长期数据和运行时目录迁移到 Linux 系统用户 `wy` 的 home 下，后续服务以 `wy` 运行并由 `wy` 进行 git 提交。",
   ].join("\n");
 }
 

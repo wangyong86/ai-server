@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SRC_DIR="${SRC_DIR:-/home/ec2-user/ai-server-src}"
-DEPLOY_DIR="${DEPLOY_DIR:-/home/ec2-user/ai-server-deploy}"
-DATA_DIR="${AIASSITANT_DATA_DIR:-/home/ec2-user/ai-server-data}"
-RUNTIME_DIR="${AIASSITANT_RUNTIME_DIR:-/home/ec2-user/ai-server-runtime}"
+SRC_DIR="${SRC_DIR:-/home/wy/ai-server-src}"
+DEPLOY_DIR="${DEPLOY_DIR:-/home/wy/ai-server-deploy}"
+DATA_DIR="${AIASSITANT_DATA_DIR:-/home/wy/ai-server-data}"
+RUNTIME_DIR="${AIASSITANT_RUNTIME_DIR:-/home/wy/ai-server-runtime}"
 PORT="${WEB_PORT:-8443}"
 
 mkdir -p "$DEPLOY_DIR" "$DATA_DIR" "$RUNTIME_DIR"

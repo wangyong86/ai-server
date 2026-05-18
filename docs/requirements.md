@@ -51,13 +51,13 @@ Build `AIAssitant`, a private HTTPS web interface that behaves like a lightweigh
 - The service must require login before serving the app or APIs.
 - The login secret must be stored server-side only.
 - All state must be stored as ordinary files. Long-term content and runtime state must be separated.
-- Long-term content root: `/home/ec2-user/ai-server-data/repos/default`.
-- Runtime state root: `/home/ec2-user/ai-server-runtime`.
-- Source root: `/home/ec2-user/ai-server-src`.
-- Deploy root: `/home/ec2-user/ai-server-deploy`.
+- Long-term content root: `/home/wy/ai-server-data/repos/default`.
+- Runtime state root: `/home/wy/ai-server-runtime`.
+- Source root: `/home/wy/ai-server-src`.
+- Deploy root: `/home/wy/ai-server-deploy`.
 - Core startup may depend on only:
   - TLS certificate/key files.
-  - `/home/ec2-user/ai-server-runtime/auth.json`, or `WEB_PASSWORD` for first-time auth bootstrap.
+  - `/home/wy/ai-server-runtime/auth.json`, or `WEB_PASSWORD` for first-time auth bootstrap.
   - The application source files.
 - Notebook/session/message/run data corruption must not prevent startup.
 - Corrupt data must be preserved under a `corrupt/` directory or with a `.corrupt.<timestamp>` suffix.
@@ -67,9 +67,9 @@ Build `AIAssitant`, a private HTTPS web interface that behaves like a lightweigh
 - `danger-full-access` must not be available through the web UI/API.
 - The browser tab/bookmark icon should use a static asset served from `public/`.
 - Login failures must be rate-limited per source IP.
-- Security-relevant events must be recorded to file-based audit logs under `/home/ec2-user/ai-server-runtime/audit/`.
-- Deleting a notebook or session must preserve its files under `/home/ec2-user/ai-server-runtime/trash/`.
-- Permanent deletion must only apply to items already in `/home/ec2-user/ai-server-runtime/trash/`.
+- Security-relevant events must be recorded to file-based audit logs under `/home/wy/ai-server-runtime/audit/`.
+- Deleting a notebook or session must preserve its files under `/home/wy/ai-server-runtime/trash/`.
+- Permanent deletion must only apply to items already in `/home/wy/ai-server-runtime/trash/`.
 - Small screens must avoid horizontal overflow and keep core actions reachable.
 - Answer downloads must be scoped to an existing session message.
 - Generated-file downloads must be scoped to files detected as created or modified during a specific agent run.
@@ -80,9 +80,9 @@ Build `AIAssitant`, a private HTTPS web interface that behaves like a lightweigh
 - The Codex integration must remain an implementation detail of the built-in `codex` agent plugin. New agent CLIs should be added by creating additional plugins instead of hardcoding new CLI logic into the HTTP/API layer.
 - Deleting one conversation turn from a session should remove the selected user/assistant/error message group from `session.md` so future context is shorter. Run metadata and recorded artifacts may remain under runtime `runs/`.
 - Child notebooks are limited to one level: root notebook -> child notebook. Deeper nesting is rejected.
-- Session question/answer messages are stored in `session.md` under `/home/ec2-user/ai-server-data/repos/default/notebooks/<notebook>/.../sessions/<session>/session.md`; run metadata is stored separately under `/home/ec2-user/ai-server-runtime/runs/`.
+- Session question/answer messages are stored in `session.md` under `/home/wy/ai-server-data/repos/default/notebooks/<notebook>/.../sessions/<session>/session.md`; run metadata is stored separately under `/home/wy/ai-server-runtime/runs/`.
 - If the trash contains a deleted `Default notebook`, startup should not recreate another Default notebook merely because the root notebook list is empty.
-- Deploy updates must copy source code from `/home/ec2-user/ai-server-src` to `/home/ec2-user/ai-server-deploy` and restart the service from the deploy directory.
+- Deploy updates must copy source code from `/home/wy/ai-server-src` to `/home/wy/ai-server-deploy` and restart the service from the deploy directory.
 
 ## Conflict Policy
 
