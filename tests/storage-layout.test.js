@@ -199,3 +199,18 @@ test("posting to an empty notebook creates a session automatically", async (t) =
   const created = state.notebooks.find((item) => item.id === notebook.notebook.id);
   assert.equal(created.sessions.length, 1);
 });
+
+test("timed out agent runs store a concise error message", async (t) => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "aiassitant-timeout-"));
+  t.after(async () => {
+    await fs.rm(tmp, { recursive: true, force: true });
+  });
+  const { port, cookie } = await startTestServer(t, tmp, { AIASSITANT_AGENT_STUB_TIMEOUT: "1" });
+  const notebook = await jsonRequest(port, cookie, "POST", "/api/notebooks", { title: "Timeout" });
+  const response = await jsonRequest(port, cookie, "POST", `/api/notebooks/${notebook.notebook.id}/messages`, { content: "slow request" });
+  const session = await jsonRequest(port, cookie, "GET", `/api/sessions/${response.session.id}`);
+  const error = session.session.messages.find((message) => message.role === "error");
+  assert.match(error.content, /timed out/i);
+  assert.doesNotMatch(error.content, /OpenAI Codex v/);
+  assert.doesNotMatch(error.content, /Latest user request/);
+});

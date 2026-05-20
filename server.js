@@ -1254,6 +1254,17 @@ async function startAgentRun(notebook, session, userMessage, requestSettings = {
     await finishRun(run, notebook, session, run.finalMessage, "assistant");
     return run;
   }
+  if (process.env.AIASSITANT_AGENT_STUB_TIMEOUT === "1") {
+    run.status = "failed";
+    run.ok = false;
+    run.code = null;
+    run.timedOut = true;
+    run.stderrTail = `OpenAI Codex v0.130.0\nLatest user request:\n${userMessage.content}`;
+    run.finishedAt = now();
+    run.finalMessage = run.stderrTail;
+    await finishRun(run, notebook, session, run.finalMessage, "error");
+    return run;
+  }
 
   let child;
   try {
@@ -1321,6 +1332,14 @@ function stopChild(child) {
   }, 2500).unref();
 }
 
+function userFacingRunMessage(run, content) {
+  if (run.timedOut) {
+    const seconds = Math.round((run.settings?.timeoutMs || DEFAULT_TIMEOUT_MS) / 1000);
+    return `Agent run timed out after ${seconds}s. The run metadata keeps the CLI stderr tail for diagnostics.`;
+  }
+  return content;
+}
+
 async function finishRun(run, notebook, session, content, role) {
   runningRuns.delete(run.id);
   const sessionRun = (session.runs || []).find((item) => item.id === run.id);
@@ -1331,7 +1350,7 @@ async function finishRun(run, notebook, session, content, role) {
   session.messages.push({
     id: id("msg"),
     role,
-    content,
+    content: userFacingRunMessage(run, content),
     createdAt: run.finishedAt || now(),
     meta: { runId: run.id, status: run.status, ok: run.ok, code: run.code, timedOut: run.timedOut },
   });
