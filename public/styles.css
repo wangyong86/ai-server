@@ -18,6 +18,8 @@
 
 body {
   margin: 0;
+  width: 100%;
+  overflow-x: hidden;
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
@@ -170,6 +172,7 @@ button:disabled {
 }
 
 .topbar {
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -199,6 +202,7 @@ button:disabled {
 }
 
 .top-actions {
+  min-width: 0;
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
@@ -209,6 +213,7 @@ button:disabled {
 .secondary-button,
 .text-button {
   min-height: 36px;
+  max-width: 100%;
   border-radius: 8px;
   padding: 0 14px;
   font-weight: 650;
@@ -241,6 +246,7 @@ button:disabled {
 
 .content {
   min-height: 0;
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 380px;
   gap: 16px;
@@ -258,6 +264,7 @@ button:disabled {
 .chat-pane,
 .detail-pane {
   min-height: 0;
+  min-width: 0;
 }
 
 .chat-pane {
@@ -371,6 +378,7 @@ button:disabled {
 }
 
 .composer-footer {
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -552,8 +560,16 @@ button:disabled {
 }
 
 @media (max-width: 720px) {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
   .app {
     grid-template-columns: 1fr;
+    width: 100%;
+    max-width: 100%;
   }
 
   .sidebar {
@@ -568,7 +584,8 @@ button:disabled {
   .notebook-list {
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: minmax(180px, 72vw);
+    grid-auto-columns: minmax(150px, 68vw);
+    max-width: calc(100vw - 24px);
     max-height: none;
     overflow-x: auto;
     padding-bottom: 2px;
@@ -580,6 +597,7 @@ button:disabled {
   }
 
   .topbar {
+    min-width: 0;
     align-items: stretch;
     flex-direction: column;
     padding: 12px;
@@ -596,11 +614,16 @@ button:disabled {
 
   .top-actions .primary-button,
   .top-actions .secondary-button {
-    flex: 1 1 calc(50% - 8px);
-    min-width: 132px;
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+    padding-inline: 10px;
+    white-space: normal;
   }
 
   .content {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     gap: 12px;
     padding: 12px;
   }
@@ -616,6 +639,11 @@ button:disabled {
   .composer-footer {
     align-items: stretch;
     flex-wrap: wrap;
+  }
+
+  .composer-footer .primary-button,
+  .composer-footer .secondary-button {
+    flex: 1 1 120px;
   }
 
   .composer-footer span {

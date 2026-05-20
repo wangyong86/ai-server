@@ -543,6 +543,11 @@ async function listTrashDir(kind) {
   return result.sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)));
 }
 
+async function trashedNotebookIds() {
+  const trash = await listTrashDir("notebooks").catch(() => []);
+  return new Set(trash.map((item) => item.id).filter(Boolean));
+}
+
 async function readJsonRecoverable(file, fallback, label) {
   try {
     return await readJsonFile(file);
@@ -742,6 +747,8 @@ function recoveredSession(reason) {
 async function loadSession(notebook, dir) {
   const entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => []);
   const markdown = entries.find((entry) => entry.isFile() && entry.name.endsWith(".md"));
+  const hasRuntimeMeta = entries.some((entry) => entry.isFile() && entry.name === "session.json");
+  if (!markdown && !hasRuntimeMeta) return null;
   const file = markdown ? path.join(dir, markdown.name) : path.join(dir, "session.md");
   const text = await fsp.readFile(file, "utf8").catch(async (error) => {
     if (error.code !== "ENOENT") await preserveCorrupt(file, `session.md: ${error.message}`);
@@ -773,7 +780,7 @@ async function loadSession(notebook, dir) {
   return session;
 }
 
-async function loadNotebook(dir) {
+async function loadNotebook(dir, parentPathIds = []) {
   const file = findMarkdownFileByDirName(dir);
   const text = await fsp.readFile(file, "utf8").catch(async (error) => {
     if (error.code !== "ENOENT") await preserveCorrupt(file, `${path.basename(file)}: ${error.message}`);
@@ -799,17 +806,19 @@ async function loadNotebook(dir) {
     dir,
   };
   notebook.notes = noteBodyFromMarkdown(text);
-  const sessionRoot = runtimeNotebookSessionsDir(notebook, meta.pathIds || null);
+  const pathIds = meta.pathIds || [...parentPathIds, notebook.id];
+  const sessionRoot = runtimeNotebookSessionsDir(notebook, pathIds);
   const entries = await fsp.readdir(sessionRoot, { withFileTypes: true }).catch(() => []);
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
-    notebook.sessions.push(await loadSession(notebook, path.join(sessionRoot, entry.name)));
+    const session = await loadSession(notebook, path.join(sessionRoot, entry.name));
+    if (session) notebook.sessions.push(session);
   }
   const childEntries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => []);
   for (const entry of childEntries) {
     if (!entry.isDirectory()) continue;
     if (entry.name.startsWith(".")) continue;
-    const child = await loadNotebook(path.join(dir, entry.name));
+    const child = await loadNotebook(path.join(dir, entry.name), pathIds);
     child.parentId = notebook.id;
     notebook.children.push(child);
   }
@@ -831,12 +840,15 @@ async function ensureStore() {
 
   const settings = await readJsonRecoverable(SETTINGS_FILE, defaultSettings, "global settings");
   store = { version: 3, settings: sanitizeSettings({ ...defaultSettings, ...settings }), notebooks: [] };
+  const deletedNotebookIds = await trashedNotebookIds();
 
   const entries = await fsp.readdir(NOTEBOOKS_DIR, { withFileTypes: true }).catch(() => []);
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     if (entry.name.startsWith(".")) continue;
-    store.notebooks.push(await loadNotebook(path.join(NOTEBOOKS_DIR, entry.name)));
+    const notebook = await loadNotebook(path.join(NOTEBOOKS_DIR, entry.name));
+    if (deletedNotebookIds.has(notebook.id)) continue;
+    store.notebooks.push(notebook);
   }
   if (!store.notebooks.length && !(await wasDefaultNotebookDeleted())) {
     store.notebooks.push(createDefaultNotebook());
@@ -1178,6 +1190,18 @@ function messageGroupRange(messages, messageId) {
   return { start, end, count: end - start };
 }
 
+function createSessionRecord(title, timestamp = now(), settings = {}) {
+  return {
+    id: id("ses"),
+    title: String(title || "New chat").slice(0, 120),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    settings: sanitizeSettings(settings || {}, true),
+    messages: [],
+    runs: [],
+  };
+}
+
 function trimLog(current, chunk) {
   const next = `${current}${chunk}`;
   if (Buffer.byteLength(next) <= MAX_LOG_BYTES) return next;
@@ -1220,6 +1244,16 @@ async function startAgentRun(notebook, session, userMessage, requestSettings = {
   session.runs.push({ id: run.id, status: run.status, startedAt: run.startedAt, finishedAt: null, userMessageId: userMessage.id });
   await saveRun(notebook, session, run);
   await saveSession(notebook, session);
+
+  if (process.env.AIASSITANT_AGENT_STUB === "1") {
+    run.status = "succeeded";
+    run.ok = true;
+    run.code = 0;
+    run.finishedAt = now();
+    run.finalMessage = `stub: ${userMessage.content}`;
+    await finishRun(run, notebook, session, run.finalMessage, "assistant");
+    return run;
+  }
 
   let child;
   try {
@@ -1493,15 +1527,7 @@ async function handleApi(req, res) {
     if (!notebook) return sendJson(res, 404, { error: "Notebook not found" });
     const body = await readBody(req);
     const timestamp = now();
-    const session = {
-      id: id("ses"),
-      title: String(body.title || "New chat").slice(0, 120),
-      createdAt: timestamp,
-      updatedAt: timestamp,
-      settings: sanitizeSettings(body.settings || {}, true),
-      messages: [],
-      runs: [],
-    };
+    const session = createSessionRecord(body.title || "New chat", timestamp, body.settings || {});
     notebook.sessions.unshift(session);
     notebook.updatedAt = timestamp;
     await saveSession(notebook, session);
@@ -1591,15 +1617,29 @@ async function handleApi(req, res) {
     await removeSessionRuntime(found.notebook, found.session);
     found.notebook.sessions = found.notebook.sessions.filter((item) => item.id !== found.session.id);
     found.notebook.updatedAt = now();
-    if (!found.notebook.sessions.length) {
-      const replacement = recoveredSession("all sessions were moved to trash");
-      found.notebook.sessions.push(replacement);
-      await saveSession(found.notebook, replacement);
-    } else {
-      await writeNotebookMeta(found.notebook);
-    }
+    await writeNotebookMeta(found.notebook);
     await audit(req, "session_trash", { notebookId: found.notebook.id, sessionId: found.session.id, title: found.session.title, trashPath: path.relative(target.startsWith(DATA_DIR) ? DATA_DIR : RUNTIME_DIR, target) });
     return sendJson(res, 200, { ok: true, notebookId: found.notebook.id });
+  }
+
+  if (req.method === "POST" && parts[0] === "api" && parts[1] === "notebooks" && parts[3] === "messages" && parts.length === 4) {
+    const notebook = findNotebook(parts[2]);
+    if (!notebook) return sendJson(res, 404, { error: "Notebook not found" });
+    if (notebook.sessions.some((session) => activeRunForSession(session.id))) return sendJson(res, 409, { error: "Notebook has a running task." });
+    const body = await readBody(req);
+    const content = String(body.content || "").trim();
+    if (!content) return sendJson(res, 400, { error: "Message content is required" });
+    const timestamp = now();
+    const session = createSessionRecord(content.slice(0, 60) || "New chat", timestamp, body.settings || {});
+    notebook.sessions.unshift(session);
+    notebook.updatedAt = timestamp;
+    const userMessage = { id: id("msg"), role: "user", content: content.slice(0, 200000), createdAt: timestamp };
+    session.messages.push(userMessage);
+    session.updatedAt = timestamp;
+    await saveSession(notebook, session);
+    const run = await startAgentRun(notebook, session, userMessage, body.settings || {});
+    await audit(req, "message_create", { notebookId: notebook.id, sessionId: session.id, runId: run.id });
+    return sendJson(res, 202, { session, userMessage, run: { id: run.id, status: run.status, startedAt: run.startedAt } });
   }
 
   if (req.method === "POST" && parts[0] === "api" && parts[1] === "sessions" && parts[3] === "messages" && parts.length === 4) {

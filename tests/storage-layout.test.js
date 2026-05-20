@@ -73,12 +73,7 @@ async function jsonRequest(port, cookie, method, requestPath, payload) {
   return JSON.parse(res.body || "{}");
 }
 
-test("repo stores named notebooks while session markdown lives in runtime", async (t) => {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "aiassitant-layout-"));
-  t.after(async () => {
-    await fs.rm(tmp, { recursive: true, force: true });
-  });
-
+async function startTestServer(t, tmp, extraEnv = {}) {
   const dataDir = path.join(tmp, "data");
   const runtimeDir = path.join(tmp, "runtime");
   const password = "test-password";
@@ -95,13 +90,13 @@ test("repo stores named notebooks while session markdown lives in runtime", asyn
       WEB_HOST: "127.0.0.1",
       WEB_PORT: String(port),
       WEB_WORKDIR_ALLOWLIST: ROOT,
+      ...extraEnv,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
   t.after(() => {
     if (child.exitCode === null) child.kill("SIGTERM");
   });
-
   await waitForServer(port, child);
   const login = await request({
     port,
@@ -111,7 +106,21 @@ test("repo stores named notebooks while session markdown lives in runtime", asyn
     body: `password=${encodeURIComponent(password)}`,
   });
   assert.equal(login.status, 302);
-  const cookie = login.headers["set-cookie"][0].split(";")[0];
+  return {
+    port,
+    dataDir,
+    runtimeDir,
+    cookie: login.headers["set-cookie"][0].split(";")[0],
+  };
+}
+
+test("repo stores named notebooks while session markdown lives in runtime", async (t) => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "aiassitant-layout-"));
+  t.after(async () => {
+    await fs.rm(tmp, { recursive: true, force: true });
+  });
+
+  const { port, dataDir, runtimeDir, cookie } = await startTestServer(t, tmp);
 
   const vast = await jsonRequest(port, cookie, "POST", "/api/notebooks", { title: "Vast", notes: "Vast notes" });
   assert.equal(vast.notebook.sessions.length, 0);
@@ -128,4 +137,65 @@ test("repo stores named notebooks while session markdown lives in runtime", asyn
 
   assert.equal(await exists(path.join(runtimeDir, "sessions", vast.notebook.id, dataEngine.notebook.id, acl.session.id, "ACL.md")), true);
   assert.equal(await exists(path.join(runtimeDir, "sessions", vast.notebook.id, dataEngine.notebook.id, acl.session.id, "session.json")), true);
+
+  const state = await jsonRequest(port, cookie, "GET", "/api/state");
+  const loadedVast = state.notebooks.find((notebook) => notebook.id === vast.notebook.id);
+  assert.equal(loadedVast.sessions.length, 0);
+  assert.equal(loadedVast.children[0].sessions.length, 1);
+});
+
+test("trashed notebooks are filtered by id on startup", async (t) => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "aiassitant-trash-"));
+  t.after(async () => {
+    await fs.rm(tmp, { recursive: true, force: true });
+  });
+  const dataDir = path.join(tmp, "data");
+  const runtimeDir = path.join(tmp, "runtime");
+  const notebookDir = path.join(dataDir, "repos", "default", "Default notebook");
+  await fs.mkdir(notebookDir, { recursive: true });
+  await fs.writeFile(path.join(notebookDir, "Default notebook.md"), [
+    "---",
+    'id: "nb_deleted"',
+    "parentId: null",
+    'title: "Default notebook"',
+    'createdAt: "2026-01-01T00:00:00.000Z"',
+    'updatedAt: "2026-01-01T00:00:00.000Z"',
+    "---",
+    "",
+    "# Default notebook",
+    "",
+    "## Notes",
+    "",
+  ].join("\n"));
+  const trashDir = path.join(runtimeDir, "trash", "notebooks", "1__nb_deleted__default-notebook");
+  await fs.mkdir(trashDir, { recursive: true });
+  await fs.writeFile(path.join(trashDir, "trash.json"), JSON.stringify({
+    type: "notebook",
+    id: "nb_deleted",
+    title: "Default notebook",
+    deletedAt: "2026-01-02T00:00:00.000Z",
+  }, null, 2));
+
+  const { port, cookie } = await startTestServer(t, tmp);
+  const state = await jsonRequest(port, cookie, "GET", "/api/state");
+  assert.equal(state.notebooks.some((notebook) => notebook.id === "nb_deleted"), false);
+});
+
+test("posting to an empty notebook creates a session automatically", async (t) => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "aiassitant-empty-"));
+  t.after(async () => {
+    await fs.rm(tmp, { recursive: true, force: true });
+  });
+  const { port, cookie } = await startTestServer(t, tmp, { AIASSITANT_AGENT_STUB: "1" });
+  const notebook = await jsonRequest(port, cookie, "POST", "/api/notebooks", { title: "Empty" });
+  assert.equal(notebook.notebook.sessions.length, 0);
+
+  const response = await jsonRequest(port, cookie, "POST", `/api/notebooks/${notebook.notebook.id}/messages`, { content: "hello" });
+  assert.equal(response.userMessage.content, "hello");
+  assert.ok(response.session.id);
+  assert.ok(response.run.id);
+
+  const state = await jsonRequest(port, cookie, "GET", "/api/state");
+  const created = state.notebooks.find((item) => item.id === notebook.notebook.id);
+  assert.equal(created.sessions.length, 1);
 });

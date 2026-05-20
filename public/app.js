@@ -133,8 +133,9 @@ function activeRun() {
 function setBusy(value) {
   state.sending = value;
   const running = Boolean(activeRun() || state.activeRunId);
-  el.sendBtn.disabled = value || running || !state.activeSessionId;
-  el.promptInput.disabled = value || running || !state.activeSessionId;
+  const notebook = activeNotebook();
+  el.sendBtn.disabled = value || running || !notebook;
+  el.promptInput.disabled = value || running || !notebook;
   el.cancelRunBtn.disabled = !running;
   el.cancelRunBtn.style.display = running ? "inline-flex" : "none";
   const agent = state.agents.find((item) => item.id === (el.agentInput.value || state.settings.agent)) || { label: "Agent CLI" };
@@ -554,7 +555,8 @@ async function sendMessage(event) {
   event.preventDefault();
   const sessionId = state.activeSessionId;
   const session = state.activeSession;
-  if (!sessionId || !session || state.sending || activeRun()) return;
+  const notebook = activeNotebook();
+  if (!notebook || state.sending || activeRun()) return;
   const content = el.promptInput.value.trim();
   if (!content) return;
 
@@ -566,12 +568,13 @@ async function sendMessage(event) {
     content,
     createdAt: new Date().toISOString(),
   };
-  session.messages.push(optimisticUser);
+  if (session) session.messages.push(optimisticUser);
   renderMessages();
   el.promptInput.value = "";
 
   try {
-    const payload = await api(`/api/sessions/${sessionId}/messages`, {
+    const endpoint = sessionId ? `/api/sessions/${sessionId}/messages` : `/api/notebooks/${notebook.id}/messages`;
+    const payload = await api(endpoint, {
       method: "POST",
       body: JSON.stringify({
         content,
@@ -579,9 +582,10 @@ async function sendMessage(event) {
       }),
     });
     state.activeRunId = payload.run.id;
+    if (payload.session?.id) state.activeSessionId = payload.session.id;
     await loadActiveSession();
   } catch (error) {
-    if (state.activeSessionId === sessionId) {
+    if (session && state.activeSessionId === sessionId) {
       session.messages.push({
         id: `local_error_${Date.now()}`,
         role: "error",
@@ -589,6 +593,8 @@ async function sendMessage(event) {
         createdAt: new Date().toISOString(),
       });
       renderMessages();
+    } else {
+      el.runState.textContent = error.message;
     }
   } finally {
     setBusy(false);
