@@ -207,7 +207,8 @@ function renderMessages() {
 
   for (const message of messages) {
     const article = document.createElement("article");
-    article.className = `message ${message.role}`;
+    const collapsible = ["assistant", "error"].includes(message.role);
+    article.className = `message ${message.role}${collapsible ? " collapsed" : ""}`;
     article.innerHTML = `<div class="message-header"><span></span><span></span></div><div class="message-body"></div><div class="artifact-list"></div>`;
     article.querySelector(".message-header span:first-child").textContent = message.role;
     const headerRight = article.querySelector(".message-header span:last-child");
@@ -220,7 +221,17 @@ function renderMessages() {
       deleteButton.addEventListener("click", () => deleteMessageGroup(message));
       headerRight.append(" · ", deleteButton);
     }
-    if (["assistant", "error"].includes(message.role)) {
+    if (collapsible) {
+      const collapseButton = document.createElement("button");
+      collapseButton.className = "message-action collapse-toggle";
+      collapseButton.type = "button";
+      collapseButton.textContent = "展开回答";
+      collapseButton.addEventListener("click", () => {
+        const collapsed = article.classList.toggle("collapsed");
+        collapseButton.textContent = collapsed ? "展开回答" : "折叠回答";
+      });
+      headerRight.append(" · ", collapseButton);
+
       const link = document.createElement("a");
       link.className = "download-link";
       link.href = `/api/sessions/${state.activeSession.id}/messages/${message.id}/download`;

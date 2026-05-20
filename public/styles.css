@@ -321,6 +321,11 @@ button:disabled {
   text-decoration: underline;
 }
 
+.message.collapsed .message-body,
+.message.collapsed .artifact-list {
+  display: none;
+}
+
 .message-body {
   padding: 14px;
   overflow-wrap: anywhere;
