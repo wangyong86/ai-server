@@ -144,6 +144,21 @@ test("repo stores named notebooks while session markdown lives in runtime", asyn
   assert.equal(loadedVast.children[0].sessions.length, 1);
 });
 
+test("child notebook creation is visible in public state", async (t) => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "aiassitant-child-"));
+  t.after(async () => {
+    await fs.rm(tmp, { recursive: true, force: true });
+  });
+  const { port, cookie } = await startTestServer(t, tmp);
+  const parent = await jsonRequest(port, cookie, "POST", "/api/notebooks", { title: "Parent" });
+  const child = await jsonRequest(port, cookie, "POST", "/api/notebooks", { parentId: parent.notebook.id, title: "Child" });
+  const state = await jsonRequest(port, cookie, "GET", "/api/state");
+  const loadedParent = state.notebooks.find((notebook) => notebook.id === parent.notebook.id);
+  assert.equal(loadedParent.children.length, 1);
+  assert.equal(loadedParent.children[0].id, child.notebook.id);
+  assert.equal(loadedParent.children[0].title, "Child");
+});
+
 test("trashed notebooks are filtered by id on startup", async (t) => {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "aiassitant-trash-"));
   t.after(async () => {

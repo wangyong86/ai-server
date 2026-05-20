@@ -473,7 +473,7 @@ async function createNotebookWithParent(parentId) {
   }
   state.activeNotebookId = payload.notebook.id;
   state.activeSessionId = payload.notebook.sessions[0]?.id || null;
-  await loadActiveSession();
+  await loadState();
 }
 
 async function createSession() {
