@@ -8,6 +8,7 @@ const state = {
   trash: { notebooks: [], sessions: [] },
   uploads: [],
   detailsCollapsed: window.localStorage.getItem("aiassitantDetailsCollapsed") === "true",
+  expandedAnswers: new Set(),
   activeRunId: null,
   polling: null,
   sending: false,
@@ -130,6 +131,10 @@ function activeRun() {
   return state.activeSession?.runs?.find((run) => run.status === "running") || null;
 }
 
+function answerStateKey(message) {
+  return `${state.activeSession?.id || "session"}:${message.id}`;
+}
+
 function setBusy(value) {
   state.sending = value;
   const running = Boolean(activeRun() || state.activeRunId);
@@ -208,7 +213,9 @@ function renderMessages() {
   for (const message of messages) {
     const article = document.createElement("article");
     const collapsible = ["assistant", "error"].includes(message.role);
-    article.className = `message ${message.role}${collapsible ? " collapsed" : ""}`;
+    const stateKey = collapsible ? answerStateKey(message) : "";
+    const collapsed = collapsible && !state.expandedAnswers.has(stateKey);
+    article.className = `message ${message.role}${collapsed ? " collapsed" : ""}`;
     article.innerHTML = `<div class="message-header"><span></span><span></span></div><div class="message-body"></div><div class="artifact-list"></div>`;
     article.querySelector(".message-header span:first-child").textContent = message.role;
     const headerRight = article.querySelector(".message-header span:last-child");
@@ -225,9 +232,11 @@ function renderMessages() {
       const collapseButton = document.createElement("button");
       collapseButton.className = "message-action collapse-toggle";
       collapseButton.type = "button";
-      collapseButton.textContent = "展开回答";
+      collapseButton.textContent = collapsed ? "展开回答" : "折叠回答";
       collapseButton.addEventListener("click", () => {
         const collapsed = article.classList.toggle("collapsed");
+        if (collapsed) state.expandedAnswers.delete(stateKey);
+        else state.expandedAnswers.add(stateKey);
         collapseButton.textContent = collapsed ? "展开回答" : "折叠回答";
       });
       headerRight.append(" · ", collapseButton);

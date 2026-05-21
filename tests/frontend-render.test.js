@@ -311,3 +311,23 @@ test("answer collapse toggle expands and collapses the message", async () => {
   assert.equal(message.classList.contains("collapsed"), true);
   assert.equal(toggle.textContent, "展开回答");
 });
+
+test("expanded answer remains expanded after messages re-render", async () => {
+  const app = await loadApp();
+  app.state.activeSession = {
+    id: "ses_test",
+    messages: [
+      { id: "msg_assistant", role: "assistant", content: "Answer", createdAt: "2026-01-01T00:01:00.000Z" },
+    ],
+    runDetails: {},
+  };
+
+  app.renderMessages();
+  app.document.querySelector(".message.assistant .collapse-toggle").click();
+  app.renderMessages();
+
+  const message = app.document.querySelector(".message.assistant");
+  const toggle = app.document.querySelector(".message.assistant .collapse-toggle");
+  assert.equal(message.classList.contains("collapsed"), false);
+  assert.equal(toggle.textContent, "折叠回答");
+});
