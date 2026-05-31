@@ -46,16 +46,20 @@ button:disabled {
 .app {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
-  min-height: 100vh;
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .sidebar {
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 18px;
+  gap: 10px;
+  padding: 14px;
   background: #15242e;
   color: #f7fafc;
+  overflow: hidden;
 }
 
 .brand {
@@ -65,15 +69,15 @@ button:disabled {
 }
 
 .brand-logo {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   flex: 0 0 auto;
   border-radius: 8px;
 }
 
 .brand strong {
   display: block;
-  font-size: 20px;
+  font-size: 18px;
   line-height: 1.2;
 }
 
@@ -85,8 +89,8 @@ button:disabled {
 }
 
 .icon-button {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 8px;
   background: #2f5363;
   color: #ffffff;
@@ -94,11 +98,31 @@ button:disabled {
   line-height: 1;
 }
 
+.tree-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.tree-actions button {
+  min-width: 0;
+  min-height: 28px;
+  border-radius: 6px;
+  background: #243946;
+  color: #d9e6ed;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.tree-actions button:hover {
+  background: #2f5363;
+}
+
 .notebook-list,
 .session-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
   overflow: auto;
 }
 
@@ -109,10 +133,10 @@ button:disabled {
 .notebook-item,
 .session-item {
   width: 100%;
-  min-height: 48px;
+  min-height: 38px;
   border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 10px 12px;
+  border-radius: 6px;
+  padding: 7px 9px;
   text-align: left;
   background: transparent;
 }
@@ -122,9 +146,9 @@ button:disabled {
 }
 
 .notebook-item.depth-1 {
-  width: calc(100% - 14px);
-  margin-left: 14px;
-  min-height: 42px;
+  width: calc(100% - 10px);
+  margin-left: 10px;
+  min-height: 34px;
   border-left-color: #416171;
   background: rgba(255, 255, 255, 0.04);
 }
@@ -152,13 +176,14 @@ button:disabled {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 650;
+  font-size: 13px;
 }
 
 .item-meta {
   display: block;
-  margin-top: 4px;
+  margin-top: 2px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .notebook-item .item-meta {
@@ -167,6 +192,7 @@ button:disabled {
 
 .workspace {
   min-width: 0;
+  min-height: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
 }
@@ -271,6 +297,7 @@ button:disabled {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   gap: 14px;
+  min-height: 0;
 }
 
 .messages {
@@ -372,8 +399,8 @@ button:disabled {
 
 .composer textarea {
   width: 100%;
-  min-height: 108px;
-  max-height: 240px;
+  min-height: 84px;
+  max-height: 180px;
   resize: vertical;
   border: 0;
   outline: 0;
@@ -575,6 +602,9 @@ button:disabled {
     grid-template-columns: 1fr;
     width: 100%;
     max-width: 100%;
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
   }
 
   .sidebar {
@@ -582,8 +612,13 @@ button:disabled {
     top: 0;
     z-index: 10;
     min-height: auto;
+    overflow: visible;
     padding: 12px;
     gap: 10px;
+  }
+
+  .tree-actions {
+    grid-template-columns: repeat(3, minmax(72px, 1fr));
   }
 
   .notebook-list {

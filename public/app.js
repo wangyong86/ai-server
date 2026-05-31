@@ -9,6 +9,8 @@ const state = {
   uploads: [],
   detailsCollapsed: window.localStorage.getItem("aiassitantDetailsCollapsed") === "true",
   expandedAnswers: new Set(),
+  expandedNotebooks: new Set(),
+  notebookTreeMode: "active",
   activeRunId: null,
   polling: null,
   sending: false,
@@ -30,6 +32,9 @@ const el = {
   cancelRunBtn: document.querySelector("#cancelRunBtn"),
   toggleDetailsBtn: document.querySelector("#toggleDetailsBtn"),
   logoutBtn: document.querySelector("#logoutBtn"),
+  expandActiveNotebookBtn: document.querySelector("#expandActiveNotebookBtn"),
+  expandAllNotebooksBtn: document.querySelector("#expandAllNotebooksBtn"),
+  collapseAllNotebooksBtn: document.querySelector("#collapseAllNotebooksBtn"),
   newNotebookBtn: document.querySelector("#newNotebookBtn"),
   newChildNotebookBtn: document.querySelector("#newChildNotebookBtn"),
   newSessionBtn: document.querySelector("#newSessionBtn"),
@@ -109,7 +114,7 @@ function currentSettings() {
     sandbox: el.sandboxInput.value,
     workdir: el.workdirInput.value.trim(),
     profile: el.profileInput.value.trim(),
-    timeoutMs: Number(el.timeoutInput.value || 180000),
+    timeoutMs: Number(el.timeoutInput.value || 600000),
     webSearch: el.searchInput.checked,
     configOverrides: el.overridesInput.value,
   };
@@ -122,7 +127,7 @@ function applySettings(settings) {
   el.sandboxInput.value = settings.sandbox || "read-only";
   el.workdirInput.value = settings.workdir || "";
   el.profileInput.value = settings.profile || "";
-  el.timeoutInput.value = settings.timeoutMs || 180000;
+  el.timeoutInput.value = settings.timeoutMs || 600000;
   el.searchInput.checked = Boolean(settings.webSearch);
   el.overridesInput.value = settings.configOverrides || "";
 }
@@ -160,14 +165,43 @@ function renderAgentOptions() {
   el.agentInput.value = agents.some((agent) => agent.id === selected) ? selected : agents[0].id;
 }
 
+function childNotebookIds(notebook) {
+  return (notebook.children || []).map((child) => child.id);
+}
+
+function notebookPathIds(notebookId, notebooks = state.notebooks, path = []) {
+  for (const notebook of notebooks || []) {
+    const nextPath = [...path, notebook.id];
+    if (notebook.id === notebookId) return nextPath;
+    const childPath = notebookPathIds(notebookId, notebook.children || [], nextPath);
+    if (childPath.length) return childPath;
+  }
+  return [];
+}
+
+function visibleNotebooks(notebooks = state.notebooks, visible = []) {
+  const activePath = notebookPathIds(state.activeNotebookId);
+  const expanded = new Set([
+    ...state.expandedNotebooks,
+    ...activePath.slice(0, -1),
+  ]);
+  for (const notebook of notebooks || []) {
+    visible.push(notebook);
+    if (expanded.has(notebook.id)) visibleNotebooks(notebook.children || [], visible);
+  }
+  return visible;
+}
+
 function renderNotebookList() {
   el.notebookList.innerHTML = "";
-  for (const notebook of flattenNotebooks()) {
+  for (const notebook of visibleNotebooks()) {
+    const hasChildren = Boolean(notebook.children?.length);
+    const expanded = state.expandedNotebooks.has(notebook.id) || notebookPathIds(state.activeNotebookId).slice(0, -1).includes(notebook.id);
     const button = document.createElement("button");
-    button.className = `notebook-item depth-${notebook.depth || 0}${notebook.id === state.activeNotebookId ? " active" : ""}`;
+    button.className = `notebook-item depth-${notebook.depth || 0}${notebook.id === state.activeNotebookId ? " active" : ""}${hasChildren ? " has-children" : ""}`;
     button.innerHTML = `<span class="item-title"></span><span class="item-meta"></span>`;
     button.querySelector(".item-title").textContent = notebook.title;
-    button.querySelector(".item-meta").textContent = `${notebook.sessions.length} 个会话`;
+    button.querySelector(".item-meta").textContent = `${hasChildren ? expanded ? "▾" : "▸" : "•"} ${notebook.sessions.length} 个会话${hasChildren ? ` · ${childNotebookIds(notebook).length} 子笔记本` : ""}`;
     button.addEventListener("click", () => selectNotebook(notebook.id));
     el.notebookList.appendChild(button);
   }
@@ -425,9 +459,27 @@ function configurePolling() {
 
 async function selectNotebook(notebookId) {
   state.activeNotebookId = notebookId;
+  for (const id of notebookPathIds(notebookId).slice(0, -1)) state.expandedNotebooks.add(id);
   const notebook = activeNotebook();
   state.activeSessionId = notebook?.sessions[0]?.id || null;
   await loadActiveSession();
+}
+
+function expandActiveNotebookPath() {
+  const active = activeNotebook();
+  state.expandedNotebooks = new Set(notebookPathIds(state.activeNotebookId).slice(0, -1));
+  if (active?.children?.length) state.expandedNotebooks.add(active.id);
+  renderNotebookList();
+}
+
+function expandAllNotebooks() {
+  state.expandedNotebooks = new Set(flattenNotebooks().filter((notebook) => notebook.children?.length).map((notebook) => notebook.id));
+  renderNotebookList();
+}
+
+function collapseAllNotebooks() {
+  state.expandedNotebooks.clear();
+  renderNotebookList();
 }
 
 async function selectSession(sessionId) {
@@ -659,6 +711,9 @@ el.uploadForm.addEventListener("submit", uploadFiles);
 el.cancelRunBtn.addEventListener("click", cancelRun);
 el.toggleDetailsBtn.addEventListener("click", toggleDetails);
 el.logoutBtn.addEventListener("click", logout);
+el.expandActiveNotebookBtn.addEventListener("click", expandActiveNotebookPath);
+el.expandAllNotebooksBtn.addEventListener("click", expandAllNotebooks);
+el.collapseAllNotebooksBtn.addEventListener("click", collapseAllNotebooks);
 el.composer.addEventListener("submit", sendMessage);
 el.notebookTitle.addEventListener("change", saveNotebook);
 

@@ -165,6 +165,10 @@ class Document {
     if (selector.startsWith("#")) return this.elementsById.get(selector.slice(1)) || null;
     return this.body.querySelector(selector);
   }
+
+  querySelectorAll(selector) {
+    return this.body.querySelectorAll(selector);
+  }
 }
 
 function parseHtml(document, parent, html) {
@@ -235,6 +239,7 @@ async function loadApp() {
     "notebookList", "sessionList", "messageList", "contextPreview", "notebookTitle",
     "notebookNotes", "connectionState", "activeSessionMeta", "runState", "promptInput",
     "composer", "sendBtn", "cancelRunBtn", "toggleDetailsBtn", "logoutBtn",
+    "expandActiveNotebookBtn", "expandAllNotebooksBtn", "collapseAllNotebooksBtn",
     "newNotebookBtn", "newChildNotebookBtn", "newSessionBtn", "deleteNotebookBtn",
     "saveNotebookBtn", "saveSettingsBtn", "saveSessionSettingsBtn", "renameSessionBtn",
     "deleteSessionBtn", "refreshTrashBtn", "trashList", "refreshUploadsBtn",
@@ -265,7 +270,7 @@ async function loadApp() {
     clearInterval,
   };
   vm.createContext(context);
-  vm.runInContext(`${code}\nthis.__app = { document, state, renderMessages };`, context);
+  vm.runInContext(`${code}\nthis.__app = { document, state, currentSettings, applySettings, renderMessages, renderNotebookList, expandActiveNotebookPath, expandAllNotebooks, collapseAllNotebooks };`, context);
   return context.__app;
 }
 
@@ -330,4 +335,89 @@ test("expanded answer remains expanded after messages re-render", async () => {
   const toggle = app.document.querySelector(".message.assistant .collapse-toggle");
   assert.equal(message.classList.contains("collapsed"), false);
   assert.equal(toggle.textContent, "折叠回答");
+});
+
+test("default timeout is 600 seconds", async () => {
+  const app = await loadApp();
+
+  app.applySettings({});
+
+  assert.equal(app.document.querySelector("#timeoutInput").value, 600000);
+  assert.equal(app.currentSettings().timeoutMs, 600000);
+});
+
+test("notebook tree defaults to top level and expands only active path", async () => {
+  const app = await loadApp();
+  app.state.notebooks = [
+    {
+      id: "parent_a",
+      title: "Parent A",
+      sessions: [],
+      children: [
+        { id: "child_a", title: "Child A", sessions: [], children: [], depth: 1, parentId: "parent_a" },
+      ],
+    },
+    {
+      id: "parent_b",
+      title: "Parent B",
+      sessions: [],
+      children: [
+        { id: "child_b", title: "Child B", sessions: [], children: [], depth: 1, parentId: "parent_b" },
+      ],
+    },
+  ];
+
+  app.renderNotebookList();
+  assert.deepEqual(
+    app.document.querySelectorAll(".notebook-item").map((item) => item.querySelector(".item-title").textContent),
+    ["Parent A", "Parent B"],
+  );
+
+  app.state.activeNotebookId = "child_a";
+  app.renderNotebookList();
+  assert.deepEqual(
+    app.document.querySelectorAll(".notebook-item").map((item) => item.querySelector(".item-title").textContent),
+    ["Parent A", "Child A", "Parent B"],
+  );
+});
+
+test("notebook tree controls expand current and all notebooks", async () => {
+  const app = await loadApp();
+  app.state.notebooks = [
+    {
+      id: "parent_a",
+      title: "Parent A",
+      sessions: [],
+      children: [
+        { id: "child_a", title: "Child A", sessions: [], children: [], depth: 1, parentId: "parent_a" },
+      ],
+    },
+    {
+      id: "parent_b",
+      title: "Parent B",
+      sessions: [],
+      children: [
+        { id: "child_b", title: "Child B", sessions: [], children: [], depth: 1, parentId: "parent_b" },
+      ],
+    },
+  ];
+  app.state.activeNotebookId = "parent_a";
+
+  app.expandActiveNotebookPath();
+  assert.deepEqual(
+    app.document.querySelectorAll(".notebook-item").map((item) => item.querySelector(".item-title").textContent),
+    ["Parent A", "Child A", "Parent B"],
+  );
+
+  app.expandAllNotebooks();
+  assert.deepEqual(
+    app.document.querySelectorAll(".notebook-item").map((item) => item.querySelector(".item-title").textContent),
+    ["Parent A", "Child A", "Parent B", "Child B"],
+  );
+
+  app.collapseAllNotebooks();
+  assert.deepEqual(
+    app.document.querySelectorAll(".notebook-item").map((item) => item.querySelector(".item-title").textContent),
+    ["Parent A", "Parent B"],
+  );
 });
