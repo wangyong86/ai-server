@@ -229,3 +229,28 @@ test("timed out agent runs store a concise error message", async (t) => {
   assert.doesNotMatch(error.content, /OpenAI Codex v/);
   assert.doesNotMatch(error.content, /Latest user request/);
 });
+
+test("legacy 180 second session timeout upgrades to the current default", async (t) => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "aiassitant-timeout-upgrade-"));
+  t.after(async () => {
+    await fs.rm(tmp, { recursive: true, force: true });
+  });
+  const { port, runtimeDir, cookie } = await startTestServer(t, tmp, { AIASSITANT_AGENT_STUB: "1" });
+  const notebook = await jsonRequest(port, cookie, "POST", "/api/notebooks", { title: "Timeout upgrade" });
+  const session = await jsonRequest(port, cookie, "POST", `/api/notebooks/${notebook.notebook.id}/sessions`, {
+    title: "Legacy timeout",
+    settings: {
+      agent: "codex",
+      model: "gpt-5.5",
+      mode: "high",
+      sandbox: "read-only",
+      workdir: ROOT,
+      timeoutMs: 180000,
+    },
+  });
+
+  const response = await jsonRequest(port, cookie, "POST", `/api/sessions/${session.session.id}/messages`, { content: "hello" });
+  const runPath = path.join(runtimeDir, "sessions", notebook.notebook.id, session.session.id, "runs", `${response.run.id}.json`);
+  const run = JSON.parse(await fs.readFile(runPath, "utf8"));
+  assert.equal(run.settings.timeoutMs, 600000);
+});

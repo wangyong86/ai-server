@@ -35,6 +35,7 @@ const KEY_FILE = process.env.WEB_KEY || path.join(RUNTIME_DIR, "certs", "localho
 const HOST = process.env.WEB_HOST || "0.0.0.0";
 const PORT = Number(process.env.WEB_PORT || 8443);
 const DEFAULT_TIMEOUT_MS = Number(process.env.CODEX_TIMEOUT_MS || 600000);
+const LEGACY_TIMEOUT_MS = 180000;
 const COOKIE_NAME = "aiassitant_session";
 const MAX_BODY_BYTES = 1024 * 1024;
 const MAX_LOG_BYTES = 512 * 1024;
@@ -624,6 +625,14 @@ function sanitizeSettings(input, partial = false) {
   return output;
 }
 
+function normalizeSessionSettings(settings = {}) {
+  const output = sanitizeSettings(settings || {}, true);
+  if (output.timeoutMs === LEGACY_TIMEOUT_MS && DEFAULT_TIMEOUT_MS > LEGACY_TIMEOUT_MS) {
+    output.timeoutMs = DEFAULT_TIMEOUT_MS;
+  }
+  return output;
+}
+
 function createDefaultNotebook() {
   const timestamp = now();
   return {
@@ -773,7 +782,7 @@ async function loadSession(notebook, dir) {
   };
   const runtime = await readJsonFile(sessionRuntimeFile(notebook, session)).catch(() => null);
   if (runtime) {
-    session.settings = sanitizeSettings(runtime.settings || {}, true);
+    session.settings = normalizeSessionSettings(runtime.settings || {});
     session.runs = Array.isArray(runtime.runs) ? runtime.runs : [];
   }
   session.messages = session.messages.filter((message) => message && typeof message === "object");
@@ -1158,7 +1167,7 @@ async function listUploads() {
 }
 
 function sessionSettings(session) {
-  return sanitizeSettings({ ...store.settings, ...(session.settings || {}) });
+  return sanitizeSettings({ ...store.settings, ...normalizeSessionSettings(session.settings || {}) });
 }
 
 function contextPreview(notebook, session) {
@@ -1196,7 +1205,7 @@ function createSessionRecord(title, timestamp = now(), settings = {}) {
     title: String(title || "New chat").slice(0, 120),
     createdAt: timestamp,
     updatedAt: timestamp,
-    settings: sanitizeSettings(settings || {}, true),
+    settings: normalizeSessionSettings(settings || {}),
     messages: [],
     runs: [],
   };
@@ -1621,7 +1630,7 @@ async function handleApi(req, res) {
     if (!found) return sendJson(res, 404, { error: "Session not found" });
     const body = await readBody(req);
     if (body.title !== undefined) found.session.title = String(body.title).slice(0, 120);
-    if (body.settings !== undefined) found.session.settings = sanitizeSettings(body.settings, true);
+    if (body.settings !== undefined) found.session.settings = normalizeSessionSettings(body.settings);
     found.session.updatedAt = now();
     await saveSession(found.notebook, found.session);
     await audit(req, "session_update", { notebookId: found.notebook.id, sessionId: found.session.id, title: found.session.title });
