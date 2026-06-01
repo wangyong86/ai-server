@@ -270,7 +270,7 @@ async function loadApp() {
     clearInterval,
   };
   vm.createContext(context);
-  vm.runInContext(`${code}\nthis.__app = { document, state, currentSettings, applySettings, renderMessages, renderNotebookList, expandActiveNotebookPath, expandAllNotebooks, collapseAllNotebooks };`, context);
+  vm.runInContext(`${code}\nthis.__app = { document, state, currentSettings, applySettings, render, renderMessages, renderNotebookList, expandActiveNotebookPath, expandAllNotebooks, collapseAllNotebooks };`, context);
   return context.__app;
 }
 
@@ -335,6 +335,74 @@ test("expanded answer remains expanded after messages re-render", async () => {
   const toggle = app.document.querySelector(".message.assistant .collapse-toggle");
   assert.equal(message.classList.contains("collapsed"), false);
   assert.equal(toggle.textContent, "折叠回答");
+});
+
+test("new answer for a pending run is expanded automatically", async () => {
+  const app = await loadApp();
+  app.state.pendingExpandRunIds = new Set(["run_new"]);
+  app.state.activeSession = {
+    id: "ses_test",
+    messages: [
+      { id: "msg_assistant", role: "assistant", content: "Answer", createdAt: "2026-01-01T00:01:00.000Z", meta: { runId: "run_new" } },
+    ],
+    runDetails: {},
+  };
+
+  app.renderMessages();
+
+  const message = app.document.querySelector(".message.assistant");
+  const toggle = app.document.querySelector(".message.assistant .collapse-toggle");
+  assert.equal(message.classList.contains("collapsed"), false);
+  assert.equal(toggle.textContent, "折叠回答");
+
+  app.renderMessages();
+  assert.equal(app.document.querySelector(".message.assistant").classList.contains("collapsed"), false);
+});
+
+test("message render preserves scroll position unless asked to follow latest", async () => {
+  const app = await loadApp();
+  app.state.activeSession = {
+    id: "ses_test",
+    messages: [
+      { id: "msg_user", role: "user", content: "Question", createdAt: "2026-01-01T00:00:00.000Z" },
+      { id: "msg_assistant", role: "assistant", content: "Answer", createdAt: "2026-01-01T00:01:00.000Z" },
+    ],
+    runDetails: {},
+  };
+  const list = app.document.querySelector("#messageList");
+  list.scrollTop = 120;
+  list.scrollHeight = 900;
+
+  app.renderMessages();
+  assert.equal(list.scrollTop, 120);
+
+  app.renderMessages({ followLatest: true });
+  assert.equal(list.scrollTop, 900);
+});
+
+test("full render preserves message scroll unless explicitly following latest", async () => {
+  const app = await loadApp();
+  app.state.notebooks = [{ id: "nb_test", title: "Notebook", sessions: [], children: [] }];
+  app.state.activeNotebookId = "nb_test";
+  app.state.agents = [{ id: "codex", label: "Codex CLI" }];
+  app.state.activeSession = {
+    id: "ses_test",
+    messages: [
+      { id: "msg_user", role: "user", content: "Question", createdAt: "2026-01-01T00:00:00.000Z" },
+      { id: "msg_assistant", role: "assistant", content: "Answer", createdAt: "2026-01-01T00:01:00.000Z" },
+    ],
+    runs: [],
+    runDetails: {},
+  };
+  const list = app.document.querySelector("#messageList");
+  list.scrollTop = 220;
+  list.scrollHeight = 1100;
+
+  app.render();
+  assert.equal(list.scrollTop, 220);
+
+  app.render({ followLatest: true });
+  assert.equal(list.scrollTop, 1100);
 });
 
 test("default timeout is 600 seconds", async () => {

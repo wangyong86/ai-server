@@ -9,6 +9,7 @@ const state = {
   uploads: [],
   detailsCollapsed: window.localStorage.getItem("aiassitantDetailsCollapsed") === "true",
   expandedAnswers: new Set(),
+  pendingExpandRunIds: new Set(),
   expandedNotebooks: new Set(),
   notebookTreeMode: "active",
   activeRunId: null,
@@ -233,7 +234,8 @@ function renderNotebookDetails() {
   el.deleteNotebookBtn.disabled = !notebook;
 }
 
-function renderMessages() {
+function renderMessages(options = {}) {
+  const previousScrollTop = el.messageList.scrollTop;
   el.messageList.innerHTML = "";
   const messages = state.activeSession?.messages || [];
   if (!messages.length) {
@@ -248,6 +250,10 @@ function renderMessages() {
     const article = document.createElement("article");
     const collapsible = ["assistant", "error"].includes(message.role);
     const stateKey = collapsible ? answerStateKey(message) : "";
+    if (collapsible && state.pendingExpandRunIds.has(message.meta?.runId)) {
+      state.expandedAnswers.add(stateKey);
+      state.pendingExpandRunIds.delete(message.meta.runId);
+    }
     const collapsed = collapsible && !state.expandedAnswers.has(stateKey);
     article.className = `message ${message.role}${collapsed ? " collapsed" : ""}`;
     article.innerHTML = `<div class="message-header"><span></span><span></span></div><div class="message-body"></div><div class="artifact-list"></div>`;
@@ -296,7 +302,7 @@ function renderMessages() {
     }
     el.messageList.appendChild(article);
   }
-  el.messageList.scrollTop = el.messageList.scrollHeight;
+  el.messageList.scrollTop = options.followLatest ? el.messageList.scrollHeight : previousScrollTop;
 }
 
 function renderContextPreview() {
@@ -374,14 +380,14 @@ function renderMeta() {
     : "";
 }
 
-function render() {
+function render(options = {}) {
   document.body.classList.toggle("details-collapsed", state.detailsCollapsed);
   el.toggleDetailsBtn.textContent = state.detailsCollapsed ? "显示信息" : "隐藏信息";
   renderAgentOptions();
   renderNotebookList();
   renderSessionList();
   renderNotebookDetails();
-  renderMessages();
+  renderMessages({ followLatest: Boolean(options.followLatest) });
   renderContextPreview();
   renderTrash();
   renderUploads();
@@ -407,7 +413,7 @@ async function loadState() {
   applySettings(state.settings);
   await loadTrash();
   await loadUploads();
-  await loadActiveSession();
+  await loadActiveSession({ followLatest: true });
 }
 
 async function loadTrash() {
@@ -421,7 +427,7 @@ async function loadUploads() {
   renderUploads();
 }
 
-async function loadActiveSession() {
+async function loadActiveSession(options = {}) {
   if (!state.activeSessionId) {
     state.activeSession = null;
     render();
@@ -437,7 +443,7 @@ async function loadActiveSession() {
   }));
   state.activeRunId = activeRun()?.id || null;
   applySettings(payload.session.effectiveSettings || state.settings);
-  render();
+  render({ followLatest: Boolean(options.followLatest) });
   configurePolling();
 }
 
@@ -462,7 +468,7 @@ async function selectNotebook(notebookId) {
   for (const id of notebookPathIds(notebookId).slice(0, -1)) state.expandedNotebooks.add(id);
   const notebook = activeNotebook();
   state.activeSessionId = notebook?.sessions[0]?.id || null;
-  await loadActiveSession();
+  await loadActiveSession({ followLatest: true });
 }
 
 function expandActiveNotebookPath() {
@@ -484,7 +490,7 @@ function collapseAllNotebooks() {
 
 async function selectSession(sessionId) {
   state.activeSessionId = sessionId;
-  await loadActiveSession();
+  await loadActiveSession({ followLatest: true });
 }
 
 async function saveNotebook() {
@@ -516,7 +522,7 @@ async function saveSessionSettings() {
     method: "PATCH",
     body: JSON.stringify({ settings: currentSettings() }),
   });
-  await loadActiveSession();
+  await loadActiveSession({ followLatest: true });
 }
 
 async function createNotebook() {
@@ -654,8 +660,9 @@ async function sendMessage(event) {
       }),
     });
     state.activeRunId = payload.run.id;
+    state.pendingExpandRunIds.add(payload.run.id);
     if (payload.session?.id) state.activeSessionId = payload.session.id;
-    await loadActiveSession();
+    await loadActiveSession({ followLatest: true });
   } catch (error) {
     if (session && state.activeSessionId === sessionId) {
       session.messages.push({
@@ -677,7 +684,7 @@ async function cancelRun() {
   const runId = activeRun()?.id || state.activeRunId;
   if (!runId) return;
   await api(`/api/runs/${runId}/cancel`, { method: "POST", body: "{}" });
-  await loadActiveSession();
+  await loadActiveSession({ followLatest: true });
 }
 
 async function deleteMessageGroup(message) {
