@@ -45,6 +45,7 @@ Build `AIAssitant`, a private HTTPS web interface that behaves like a lightweigh
 35. Store each session transcript in one append-friendly Markdown file named after the session.
 36. Separate source and deployment directories. Future code changes should be made in the source directory and deployed into the running deployment directory.
 37. Manage source code with git when git is available on the host.
+38. Follow `docs/development-guide.md`: source and issue tracking are linked to the remote code repository, and every source/documentation/test change must be committed before moving on.
 
 ## Current Core Requirements
 
@@ -55,6 +56,7 @@ Build `AIAssitant`, a private HTTPS web interface that behaves like a lightweigh
 - Runtime state root: `/home/wy/ai-server-runtime`.
 - Source root: `/home/wy/ai-server-src`.
 - Deploy root: `/home/wy/ai-server-deploy`.
+- Development workflow rules are documented in `docs/development-guide.md`; every completed source/documentation/test change must be committed.
 - Core startup may depend on only:
   - TLS certificate/key files.
   - `/home/wy/ai-server-runtime/auth.json`, or `WEB_PASSWORD` for first-time auth bootstrap.
