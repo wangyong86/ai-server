@@ -114,7 +114,7 @@ async function startTestServer(t, tmp, extraEnv = {}) {
   };
 }
 
-test("repo stores named notebooks while session markdown lives in runtime", async (t) => {
+test("repo stores named notebooks and session markdown while runtime stores metadata", async (t) => {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "aiassitant-layout-"));
   t.after(async () => {
     await fs.rm(tmp, { recursive: true, force: true });
@@ -134,8 +134,9 @@ test("repo stores named notebooks while session markdown lives in runtime", asyn
   assert.equal(await exists(path.join(repoDir, "Vast", "notebooks")), false);
   assert.equal(await exists(path.join(repoDir, "Vast", "notebook.md")), false);
   assert.equal(await exists(path.join(repoDir, "Vast", "DataEngine", "sessions")), false);
+  assert.equal(await exists(path.join(repoDir, "Vast", "DataEngine", "ACL", "ACL.md")), true);
 
-  assert.equal(await exists(path.join(runtimeDir, "sessions", vast.notebook.id, dataEngine.notebook.id, acl.session.id, "ACL.md")), true);
+  assert.equal(await exists(path.join(runtimeDir, "sessions", vast.notebook.id, dataEngine.notebook.id, acl.session.id, "ACL.md")), false);
   assert.equal(await exists(path.join(runtimeDir, "sessions", vast.notebook.id, dataEngine.notebook.id, acl.session.id, "session.json")), true);
 
   const state = await jsonRequest(port, cookie, "GET", "/api/state");
@@ -157,6 +158,70 @@ test("child notebook creation is visible in public state", async (t) => {
   assert.equal(loadedParent.children.length, 1);
   assert.equal(loadedParent.children[0].id, child.notebook.id);
   assert.equal(loadedParent.children[0].title, "Child");
+});
+
+test("legacy runtime session markdown migrates into the data repo", async (t) => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "aiassitant-session-migrate-"));
+  t.after(async () => {
+    await fs.rm(tmp, { recursive: true, force: true });
+  });
+  const dataDir = path.join(tmp, "data");
+  const runtimeDir = path.join(tmp, "runtime");
+  const notebookDir = path.join(dataDir, "repos", "default", "Vast");
+  const legacySessionDir = path.join(runtimeDir, "sessions", "nb_vast", "ses_acl");
+  await fs.mkdir(notebookDir, { recursive: true });
+  await fs.mkdir(legacySessionDir, { recursive: true });
+  await fs.writeFile(path.join(notebookDir, "Vast.md"), [
+    "---",
+    'id: "nb_vast"',
+    "parentId: null",
+    'title: "Vast"',
+    'createdAt: "2026-01-01T00:00:00.000Z"',
+    'updatedAt: "2026-01-01T00:00:00.000Z"',
+    "---",
+    "",
+    "# Vast",
+    "",
+    "## Notes",
+    "",
+  ].join("\n"));
+  await fs.writeFile(path.join(legacySessionDir, "ACL.md"), [
+    "---",
+    'id: "ses_acl"',
+    'title: "ACL"',
+    'createdAt: "2026-01-01T00:00:00.000Z"',
+    'updatedAt: "2026-01-01T00:00:00.000Z"',
+    "---",
+    "",
+    "# ACL",
+    "",
+    "<!-- message:id=msg_1 role=user createdAt=2026-01-01T00%3A00%3A00.000Z -->",
+    "",
+    "## User",
+    "",
+    "hello",
+    "",
+    "<!-- /message -->",
+    "",
+  ].join("\n"));
+  await fs.writeFile(path.join(legacySessionDir, "session.json"), JSON.stringify({
+    id: "ses_acl",
+    notebookId: "nb_vast",
+    notebookPathIds: ["nb_vast"],
+    title: "ACL",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    settings: {},
+    runs: [],
+  }, null, 2));
+
+  const { port, cookie } = await startTestServer(t, tmp);
+  const state = await jsonRequest(port, cookie, "GET", "/api/state");
+  const vast = state.notebooks.find((notebook) => notebook.id === "nb_vast");
+  assert.equal(vast.sessions.length, 1);
+  assert.equal(vast.sessions[0].id, "ses_acl");
+  assert.equal(await exists(path.join(dataDir, "repos", "default", "Vast", "ACL", "ACL.md")), true);
+  assert.equal(await exists(path.join(runtimeDir, "sessions", "nb_vast", "ses_acl", "ACL.md")), false);
+  assert.equal(await exists(path.join(runtimeDir, "sessions", "nb_vast", "ses_acl", "session.json")), true);
 });
 
 test("trashed notebooks are filtered by id on startup", async (t) => {

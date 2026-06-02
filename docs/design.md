@@ -29,8 +29,12 @@ Storage is intentionally file-based and human-readable.
       repo.md
       <Notebook title>/
         <Notebook title>.md
+        <Session title>/
+          <Session title>.md
         <Child notebook title>/
           <Child notebook title>.md
+          <Session title>/
+            <Session title>.md
 
 /home/wy/ai-server-runtime/
   auth.json
@@ -44,13 +48,11 @@ Storage is intentionally file-based and human-readable.
   sessions/
     <notebook-id>/
       <session-id>/
-        <session-title>.md
         session.json
         runs/
           <run-id>.json
       <child-notebook-id>/
         <session-id>/
-          <session-title>.md
           session.json
           runs/
             <run-id>.json
@@ -195,20 +197,22 @@ Session:
 - `createdAt`
 - `updatedAt`
 - `settings`
-- message transcript Markdown file named after the session, such as `ACL.md`
-- `session.json`
-- `runs/`
+- message transcript Markdown file named after the session, such as `ACL/ACL.md` in the default data repo
+- runtime metadata stored as `session.json`
+- runtime run records stored in `runs/`
 
 Question/answer storage:
 
-- The default repo stores user-visible notebook structure and notebook notes only. It is suitable for git sync.
+- The default repo stores user-visible notebook structure, notebook notes, and session question/answer transcripts. It is suitable for git sync.
 - Notebook directories are named after notebooks. A root notebook named `Vast` with a child notebook named `DataEngine` is stored as `/home/wy/ai-server-data/repos/default/Vast/Vast.md` and `/home/wy/ai-server-data/repos/default/Vast/DataEngine/DataEngine.md`.
+- Session directories are named after sessions. A session named `ACL` under child notebook `DataEngine` is stored as `/home/wy/ai-server-data/repos/default/Vast/DataEngine/ACL/ACL.md`.
 - If two sibling notebooks have the same title, the later directory gets a numeric suffix such as `Untitled 2`; front matter still preserves the original title.
-- The conversation transcript for a session is stored under runtime, not in the default repo.
-- For a root notebook session, the path is `/home/wy/ai-server-runtime/sessions/<notebook-id>/<session-id>/<session-title>.md`.
-- For a child notebook session, the path is `/home/wy/ai-server-runtime/sessions/<parent-notebook-id>/<child-notebook-id>/<session-id>/<session-title>.md`.
+- If two sibling sessions have the same title, the later directory gets a numeric suffix such as `ACL 2`; front matter still preserves the original title.
+- The conversation transcript for a session is stored in the default repo, not under runtime.
+- Runtime session metadata for a root notebook session is stored at `/home/wy/ai-server-runtime/sessions/<notebook-id>/<session-id>/session.json`.
+- Runtime session metadata for a child notebook session is stored at `/home/wy/ai-server-runtime/sessions/<parent-notebook-id>/<child-notebook-id>/<session-id>/session.json`.
 - The Markdown file has YAML-style JSON-valued front matter followed by message blocks marked with HTML comments.
-- Run metadata and artifact references are stored under the same runtime session directory in `runs/<run-id>.json`.
+- Run metadata and artifact references are stored under the runtime session directory in `runs/<run-id>.json`.
 
 Child notebooks:
 

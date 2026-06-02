@@ -177,12 +177,20 @@ function runtimeNotebookSessionsDir(notebook, pathIds = null) {
   return path.join(RUNTIME_SESSIONS_DIR, ...(pathIds || notebookPathIds(notebook)));
 }
 
-function sessionDir(notebook, session) {
-  return session.dir || path.join(runtimeNotebookSessionsDir(notebook), session.id);
+function sessionParentDir(notebook) {
+  return notebookDir(notebook);
+}
+
+function sessionContentDir(notebook, session) {
+  return session.contentDir || path.join(sessionParentDir(notebook), safePathName(session.title, "session"));
+}
+
+function sessionRuntimeDir(notebook, session) {
+  return session.runtimeDir || path.join(runtimeNotebookSessionsDir(notebook), session.id);
 }
 
 function runsDir(notebook, session) {
-  return path.join(sessionDir(notebook, session), "runs");
+  return path.join(sessionRuntimeDir(notebook, session), "runs");
 }
 
 function runFile(notebook, session, runId) {
@@ -190,11 +198,11 @@ function runFile(notebook, session, runId) {
 }
 
 function sessionMdFile(notebook, session) {
-  return path.join(sessionDir(notebook, session), `${safePathName(session.title, "session")}.md`);
+  return path.join(sessionContentDir(notebook, session), `${safePathName(path.basename(sessionContentDir(notebook, session)), "session")}.md`);
 }
 
 function sessionRuntimeFile(notebook, session) {
-  return path.join(sessionDir(notebook, session), "session.json");
+  return path.join(sessionRuntimeDir(notebook, session), "session.json");
 }
 
 function notebookMdFile(notebook) {
@@ -733,6 +741,10 @@ function findMarkdownFileByDirName(dir) {
   return path.join(dir, `${safePathName(path.basename(dir), "notebook")}.md`);
 }
 
+function findSessionMarkdownFileByDirName(dir) {
+  return path.join(dir, `${safePathName(path.basename(dir), "session")}.md`);
+}
+
 function recoveredSession(reason) {
   const timestamp = now();
   return {
@@ -753,12 +765,11 @@ function recoveredSession(reason) {
   };
 }
 
-async function loadSession(notebook, dir) {
-  const entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => []);
+async function loadSession(notebook, contentDir, runtimeDir = null) {
+  const entries = await fsp.readdir(contentDir, { withFileTypes: true }).catch(() => []);
   const markdown = entries.find((entry) => entry.isFile() && entry.name.endsWith(".md"));
-  const hasRuntimeMeta = entries.some((entry) => entry.isFile() && entry.name === "session.json");
-  if (!markdown && !hasRuntimeMeta) return null;
-  const file = markdown ? path.join(dir, markdown.name) : path.join(dir, "session.md");
+  if (!markdown && !runtimeDir) return null;
+  const file = markdown ? path.join(contentDir, markdown.name) : findSessionMarkdownFileByDirName(contentDir);
   const text = await fsp.readFile(file, "utf8").catch(async (error) => {
     if (error.code !== "ENOENT") await preserveCorrupt(file, `session.md: ${error.message}`);
     return "";
@@ -766,19 +777,22 @@ async function loadSession(notebook, dir) {
   const meta = parseFrontmatter(text);
   if (!meta.id && !meta.title) {
     const session = recoveredSession("missing or corrupt session.md");
-    session.dir = dir;
+    session.contentDir = contentDir;
+    session.runtimeDir = runtimeDir || path.join(runtimeNotebookSessionsDir(notebook), session.id);
     await writeSessionDeep(notebook, session);
     return session;
   }
+  const sessionId = meta.id || id("ses");
   const session = {
-    id: meta.id || id("ses"),
+    id: sessionId,
     title: meta.title || "Recovered session",
     createdAt: meta.createdAt || now(),
     updatedAt: meta.updatedAt || now(),
     settings: {},
     messages: messagesFromMarkdown(text),
     runs: [],
-    dir,
+    contentDir,
+    runtimeDir: runtimeDir || path.join(runtimeNotebookSessionsDir(notebook), sessionId),
   };
   const runtime = await readJsonFile(sessionRuntimeFile(notebook, session)).catch(() => null);
   if (runtime) {
@@ -817,19 +831,38 @@ async function loadNotebook(dir, parentPathIds = []) {
   notebook.notes = noteBodyFromMarkdown(text);
   const pathIds = meta.pathIds || [...parentPathIds, notebook.id];
   const sessionRoot = runtimeNotebookSessionsDir(notebook, pathIds);
-  const entries = await fsp.readdir(sessionRoot, { withFileTypes: true }).catch(() => []);
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const session = await loadSession(notebook, path.join(sessionRoot, entry.name));
-    if (session) notebook.sessions.push(session);
-  }
   const childEntries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => []);
   for (const entry of childEntries) {
     if (!entry.isDirectory()) continue;
     if (entry.name.startsWith(".")) continue;
-    const child = await loadNotebook(path.join(dir, entry.name), pathIds);
-    child.parentId = notebook.id;
-    notebook.children.push(child);
+    const childDir = path.join(dir, entry.name);
+    const childNotebookFile = findMarkdownFileByDirName(childDir);
+    const childSessionFile = findSessionMarkdownFileByDirName(childDir);
+    const hasChildNotebook = Boolean(await fsp.stat(childNotebookFile).catch(() => null));
+    const hasChildSession = Boolean(await fsp.stat(childSessionFile).catch(() => null));
+    if (hasChildNotebook) {
+      const child = await loadNotebook(childDir, pathIds);
+      child.parentId = notebook.id;
+      notebook.children.push(child);
+    } else if (hasChildSession) {
+      const session = await loadSession(notebook, childDir);
+      if (session) notebook.sessions.push(session);
+    }
+  }
+  const runtimeEntries = await fsp.readdir(sessionRoot, { withFileTypes: true }).catch(() => []);
+  for (const entry of runtimeEntries) {
+    if (!entry.isDirectory()) continue;
+    if (notebook.sessions.some((session) => session.id === entry.name)) continue;
+    const runtimeDir = path.join(sessionRoot, entry.name);
+    const runtimeEntriesForSession = await fsp.readdir(runtimeDir, { withFileTypes: true }).catch(() => []);
+    const legacyMarkdown = runtimeEntriesForSession.find((item) => item.isFile() && item.name.endsWith(".md"));
+    if (!legacyMarkdown) continue;
+    const session = await loadSession(notebook, runtimeDir, runtimeDir);
+    if (session) {
+      session.contentDir = path.join(sessionParentDir(notebook), safePathName(session.title, "session"));
+      session.legacyContentDir = runtimeDir;
+      notebook.sessions.push(session);
+    }
   }
   return notebook;
 }
@@ -910,17 +943,35 @@ async function writeNotebookMeta(notebook) {
 }
 
 async function writeSessionDeep(notebook, session) {
-  const dir = sessionDir(notebook, session);
-  session.dir = dir;
-  await fsp.mkdir(dir, { recursive: true });
+  const targetContentDir = await uniqueDir(sessionParentDir(notebook), session.title, session.contentDir);
+  if (session.contentDir && session.contentDir !== targetContentDir) {
+    await fsp.mkdir(path.dirname(targetContentDir), { recursive: true });
+    await fsp.rename(session.contentDir, targetContentDir).catch(async (error) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+    session.contentDir = targetContentDir;
+  }
+  session.contentDir = targetContentDir;
+  session.runtimeDir = sessionRuntimeDir(notebook, session);
+  await fsp.mkdir(session.contentDir, { recursive: true });
+  await fsp.mkdir(session.runtimeDir, { recursive: true });
   const expectedName = path.basename(sessionMdFile(notebook, session));
-  const entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => []);
+  const entries = await fsp.readdir(session.contentDir, { withFileTypes: true }).catch(() => []);
   for (const entry of entries) {
     if (entry.isFile() && entry.name.endsWith(".md") && entry.name !== expectedName) {
-      await fsp.rm(path.join(dir, entry.name), { force: true });
+      await fsp.rm(path.join(session.contentDir, entry.name), { force: true });
     }
   }
   await atomicWriteFile(sessionMdFile(notebook, session), sessionToMarkdown(session));
+  if (session.legacyContentDir && path.resolve(session.legacyContentDir) !== path.resolve(session.contentDir)) {
+    const legacyEntries = await fsp.readdir(session.legacyContentDir, { withFileTypes: true }).catch(() => []);
+    for (const entry of legacyEntries) {
+      if (entry.isFile() && entry.name.endsWith(".md")) {
+        await fsp.rm(path.join(session.legacyContentDir, entry.name), { force: true });
+      }
+    }
+    delete session.legacyContentDir;
+  }
   await atomicWriteJson(sessionRuntimeFile(notebook, session), {
     id: session.id,
     notebookId: notebook.id,
@@ -969,7 +1020,7 @@ async function saveRun(notebook, session, run) {
 }
 
 async function removeSessionRuntime(notebook, session) {
-  await fsp.rm(sessionDir(notebook, session), { recursive: true, force: true }).catch(() => {});
+  await fsp.rm(sessionRuntimeDir(notebook, session), { recursive: true, force: true }).catch(() => {});
 }
 
 async function removeNotebookRuntime(notebook) {
@@ -1641,7 +1692,7 @@ async function handleApi(req, res) {
     const found = findSession(parts[2]);
     if (!found) return sendJson(res, 404, { error: "Session not found" });
     if (activeRunForSession(found.session.id)) return sendJson(res, 409, { error: "Session has a running task." });
-    const target = await moveToTrash(sessionDir(found.notebook, found.session), "session", found.session);
+    const target = await moveToTrash(sessionContentDir(found.notebook, found.session), "session", found.session);
     await removeSessionRuntime(found.notebook, found.session);
     found.notebook.sessions = found.notebook.sessions.filter((item) => item.id !== found.session.id);
     found.notebook.updatedAt = now();
